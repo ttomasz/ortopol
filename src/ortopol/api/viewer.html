@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ortopol</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --panel-bg: #ffffff;
+    --panel-fg: #1a1a1a;
+    --panel-muted: #5c5c5c;
+    --panel-border: #d8d8d8;
+    --accent: #e4572e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --panel-bg: #1e1e1e;
+      --panel-fg: #e8e8e8;
+      --panel-muted: #a0a0a0;
+      --panel-border: #3a3a3a;
+    }
+  }
+  html, body { height: 100%; margin: 0; background: var(--panel-bg); }
+  #map { position: absolute; inset: 0; }
+  .panel {
+    position: absolute; top: 10px; right: 10px; z-index: 1000;
+    width: 230px; box-sizing: border-box;
+    background: var(--panel-bg); color: var(--panel-fg);
+    border: 1px solid var(--panel-border); border-radius: 8px;
+    padding: 12px 14px;
+    font: 13px/1.45 system-ui, -apple-system, Segoe UI, sans-serif;
+    box-shadow: 0 2px 10px rgba(0,0,0,.18);
+  }
+  .panel h1 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .panel label { display: block; margin: 9px 0 2px; color: var(--panel-muted); }
+  .panel select, .panel input { width: 100%; box-sizing: border-box; font: inherit; }
+  .panel select, .panel input[type=date] {
+    padding: 4px; border-radius: 4px; background: var(--panel-bg);
+    color: var(--panel-fg); border: 1px solid var(--panel-border);
+  }
+  .row { display: flex; gap: 8px; }
+  .row > div { flex: 1; }
+  .hint { margin-top: 10px; color: var(--panel-muted); font-size: 12px; }
+  .status { margin-top: 6px; color: var(--panel-muted); font-size: 12px; }
+  .leaflet-popup-content { font: 12px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  .leaflet-popup-content h2 { margin: 0 0 4px; font-size: 13px; }
+  .leaflet-popup-content table { border-collapse: collapse; margin-top: 6px; }
+  .leaflet-popup-content td { padding: 1px 6px 1px 0; vertical-align: top; }
+  .leaflet-popup-content .muted { color: #666; }
+  @media (max-width: 560px) {
+    .panel { left: 16px; right: 16px; width: auto; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <h1>ortopol</h1>
+  <label for="ranking">ranking</label>
+  <select id="ranking">
+    <option value="balanced">balanced: detail where it shows</option>
+    <option value="latest">latest: newest wins</option>
+    <option value="sharpest">sharpest: finest wins</option>
+  </select>
+  <label for="asOf">as of (empty = today)</label>
+  <input type="date" id="asOf">
+  <div class="row">
+    <div>
+      <label for="fmt">format</label>
+      <select id="fmt"></select>
+    </div>
+    <div>
+      <label for="size">tile size</label>
+      <select id="size"><option value="256">256 px</option><option value="512">512 px</option></select>
+    </div>
+  </div>
+  <label for="opacity">opacity <span id="opacityValue">100%</span></label>
+  <input type="range" id="opacity" min="0" max="100" value="100">
+  <div class="hint">Click the map to see which sheet is there.</div>
+  <div class="status" id="status"></div>
+</div>
+
+<script id="config" type="application/json">__ORTOPOL_CONFIG__</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Zoom range, bounds and formats come from the server's own constants.
+const CONFIG = JSON.parse(document.getElementById("config").textContent);
+const BOUNDS = L.latLngBounds(
+  [CONFIG.bounds[1], CONFIG.bounds[0]], [CONFIG.bounds[3], CONFIG.bounds[2]]);
+// One zoom past the last real tile, so the finest imagery can be looked at
+// closely. Leaflet stretches the last tile; the server refuses deeper ones.
+const MAP_MAX_ZOOM = CONFIG.maxZoom + 1;
+
+const $ = (id) => document.getElementById(id);
+for (const f of CONFIG.formats) {
+  const option = document.createElement("option");
+  option.value = option.textContent = f;
+  $("fmt").appendChild(option);
+}
+
+const map = L.map("map", {
+  minZoom: 3,
+  maxZoom: MAP_MAX_ZOOM,
+  // One zoom level per wheel notch. Leaflet's default of 60 px per level means
+  // a typical 100-120 px notch jumps two.
+  zoomSnap: 1,
+  zoomDelta: 1,
+  wheelPxPerZoomLevel: 120,
+  wheelDebounceTime: 60,
+});
+
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: MAP_MAX_ZOOM, maxNativeZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(map);
+
+// The map position lives in the URL hash, #zoom/lat/lon as on openstreetmap.org,
+// so a view can be shared or reloaded.
+function readHash() {
+  const m = location.hash.match(/^#(\d+)\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/);
+  return m ? { z: +m[1], lat: +m[2], lon: +m[3] } : null;
+}
+function writeHash() {
+  const c = map.getCenter();
+  const z = map.getZoom();
+  const digits = Math.max(0, Math.ceil(Math.log10(2 ** z / 360 * 256)) + 1);
+  history.replaceState(null, "",
+    `#${z}/${c.lat.toFixed(digits)}/${c.lng.toFixed(digits)}`);
+}
+const start = readHash();
+if (start) map.setView([start.lat, start.lon], start.z);
+else map.fitBounds(BOUNDS);
+window.addEventListener("hashchange", () => {
+  const h = readHash();
+  if (h) map.setView([h.lat, h.lon], h.z);
+});
+
+let overlay = null;
+let failed = 0;
+
+function settings() {
+  return {
+    ranking: $("ranking").value,
+    asOf: $("asOf").value,
+    fmt: $("fmt").value,
+    size: +$("size").value,
+    opacity: $("opacity").value / 100,
+  };
+}
+
+// A @2x tile at zoom z has the detail of the 256 px tile at z+1, so at map
+// zoom z it is requested at z-1 (zoomOffset). Its zoom range is the same
+// shifted by one, which leaves the overlay hidden at the lowest map zoom.
+function zoomRange(size) {
+  return size === 512
+    ? { min: CONFIG.minZoom + 1, max: CONFIG.maxZoom2x + 1 }
+    : { min: CONFIG.minZoom, max: CONFIG.maxZoom };
+}
+
+function buildOverlay() {
+  const s = settings();
+  const suffix = s.size === 512 ? "@2x" : "";
+  let url = `tiles/${s.ranking}/{z}/{x}/{y}${suffix}.${s.fmt}`;
+  if (s.asOf) url += `?as_of=${s.asOf}`;
+  const range = zoomRange(s.size);
+
+  if (overlay) map.removeLayer(overlay);
+  failed = 0;
+  overlay = L.tileLayer(url, {
+    tileSize: s.size,
+    zoomOffset: s.size === 512 ? -1 : 0,
+    minZoom: range.min,
+    maxNativeZoom: range.max,
+    maxZoom: MAP_MAX_ZOOM,
+    opacity: s.opacity,
+    attribution: CONFIG.attribution,
+  }).addTo(map);
+  overlay.on("tileerror", () => { failed += 1; updateStatus(); });
+  updateStatus();
+}
+
+function updateStatus() {
+  const s = settings();
+  const z = map.getZoom();
+  const range = zoomRange(s.size);
+  const parts = [`z${z}`, s.ranking];
+  if (s.asOf) parts.push(`as of ${s.asOf}`);
+  if (z < range.min) parts.push(`zoom in to z${range.min} for imagery`);
+  if (z > range.max) parts.push(`stretched past z${range.max}`);
+  if (failed) parts.push(`${failed} tile${failed === 1 ? "" : "s"} failed`);
+  $("status").textContent = parts.join(" · ");
+}
+
+for (const id of ["ranking", "asOf", "fmt", "size"]) {
+  $(id).addEventListener("change", buildOverlay);
+}
+$("opacity").addEventListener("input", (e) => {
+  $("opacityValue").textContent = `${e.target.value}%`;
+  if (overlay) overlay.setOpacity(e.target.value / 100);
+});
+map.on("zoomend", updateStatus);
+map.on("moveend", writeHash);
+
+// --- what is here: /point --------------------------------------------------
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+function describe(sheet) {
+  const table = el("table");
+  const rows = [
+    ["acquired", sheet.akt_data],
+    ["pixel", sheet.piksel == null ? null : `${sheet.piksel} m`],
+    ["colour", sheet.kolor],
+    ["source", sheet.source],
+    ["layer", sheet.layer],
+  ];
+  for (const [k, v] of rows) {
+    if (v == null) continue;
+    const tr = el("tr");
+    tr.append(el("td", k, "muted"), el("td", String(v)));
+    table.appendChild(tr);
+  }
+  return table;
+}
+
+function pointPopup(body) {
+  const root = el("div");
+  const at = body.at_point;
+  if (at) {
+    root.appendChild(el("h2", at.godlo));
+    root.appendChild(describe(at));
+    if (at.url_do_pobrania) {
+      const a = el("a", "source file");
+      a.href = at.url_do_pobrania;
+      a.target = "_blank";
+      a.rel = "noopener";
+      root.appendChild(a);
+    }
+  } else {
+    root.appendChild(el("h2", "No imagery here"));
+  }
+  const list = body.tile.contributors;
+  if (list.length) {
+    const t = body.tile;
+    root.appendChild(el("div", `Tile ${t.z}/${t.x}/${t.y} draws on:`, "muted"));
+    const table = el("table");
+    for (const c of list) {
+      const tr = el("tr");
+      tr.append(
+        el("td", `${Math.round(c.share * 100)}%`, "muted"),
+        el("td", `${c.godlo}, ${c.akt_data ?? "?"}, ${c.piksel} m`),
+      );
+      table.appendChild(tr);
+    }
+    root.appendChild(table);
+  }
+  return root;
+}
+
+map.on("click", async (e) => {
+  const s = settings();
+  // /point takes the map zoom in 256 px terms, within the tile zoom range.
+  const z = Math.min(Math.max(map.getZoom(), CONFIG.minZoom), CONFIG.maxZoom);
+  const lon = L.Util.wrapNum(e.latlng.lng, [-180, 180], true);
+  const params = new URLSearchParams({
+    lon: lon.toFixed(7), lat: e.latlng.lat.toFixed(7), z: String(z),
+  });
+  if (s.asOf) params.set("as_of", s.asOf);
+  const popup = L.popup().setLatLng(e.latlng).setContent("…").openOn(map);
+  try {
+    const r = await fetch(`point/${s.ranking}?${params}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    popup.setContent(pointPopup(await r.json()));
+  } catch (err) {
+    popup.setContent(el("div", `Lookup failed: ${err.message}`));
+  }
+});
+
+buildOverlay();
+</script>
+</body>
+</html>
