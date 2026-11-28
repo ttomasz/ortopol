@@ -1,0 +1,45 @@
+[project]
+name = "ortopol"
+version = "0.1.0"
+description = "Polska ortofotomapa"
+readme = "README.md"
+license = "CC0-1.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Tomasz Taraś" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.165.0",
+    "httpx2>=2.16.2",
+    "numpy>=2.5.5",
+    "psycopg[binary,pool]>=3.3.9",
+    "pydantic-settings>=2.16.3",
+    "rasterio>=1.5.2",
+    "rio-cogeo>=7.0.4",
+    "shapely>=2.2.0",
+    "titiler-core>=2.4.1",
+    "titiler-extensions>=2.4.1",
+    "titiler-mosaic>=2.4.1",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+ortopol = "ortopol.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "pytest",
+    "pytest-xdist>=3.8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+include = ["src/**/*.py", "tools/**/*.py"]

@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "duckdb-skills": {
+      "source": {
+        "source": "github",
+        "repo": "duckdb/duckdb-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "duckdb-skills@duckdb-skills": true
+  }
+}

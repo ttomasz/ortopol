@@ -1,0 +1,33 @@
+{
+  "name": "ortopol",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/ortopol",
+  "shutdownAction": "stopCompose",
+  "forwardPorts": [5432, 8000],
+  "portsAttributes": {
+    "5432": {
+      "label": "PostGIS"
+    },
+    "8000": {
+      "label": "ortopol tiles"
+    }
+  },
+  "remoteEnv": {
+    "ORTOPOL_DATABASE_URL": "postgresql://ortopol:ortopol@db:5432/ortopol",
+    "ORTOPOL_TEST_DATABASE_URL": "postgresql://ortopol:ortopol@db-test:5432/ortopol"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "charliermarsh.ruff",
+        "ms-python.python",
+        "Anthropic.claude-code"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/workspaces/ortopol/.venv/bin/python"
+      }
+    }
+  },
+  "postCreateCommand": "sudo chown vscode:vscode /home/vscode/.claude && uv sync"
+}

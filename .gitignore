@@ -1,0 +1,32 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+.ruff_cache
+.pytest_cache
+
+example_data/
+
+cloud/
+
+TODO.md
+
+# Local storage dirs (Settings.data_dir / tmp_dir defaults)
+/data/
+/tmp/
+
+# Local settings read by config.py (may hold DB credentials)
+.env
+
+# Logs
+*.log
+
+# Per-user Claude Code settings
+.claude/settings.local.json

@@ -1,0 +1,76 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ..:/workspaces/ortopol:cached
+      - claude-config:/home/vscode/.claude
+    environment:
+      ORTOPOL_DATABASE_URL: postgresql://ortopol:ortopol@db:5432/ortopol
+      ORTOPOL_TEST_DATABASE_URL: postgresql://ortopol:ortopol@db-test:5432/ortopol
+    # Published rather than only listed in devcontainer.json's forwardPorts, so
+    # that clients outside VS Code -- QGIS, curl from the host -- can reach the
+    # tile server without relying on the editor's port forwarding being active.
+    ports:
+      - "8000:8000"
+    command: sleep infinity
+    depends_on:
+      db:
+        condition: service_healthy
+      db-test:
+        condition: service_healthy
+
+  db:
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ortopol
+      POSTGRES_PASSWORD: ortopol
+      POSTGRES_DB: ortopol
+    volumes:
+      - postgis-data:/var/lib/postgresql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ortopol -d ortopol"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # For tests only (tests/conftest.py): the same image as db, its data in RAM
+  # and fsync off, so test databases never touch the disk and a crash or restart
+  # loses nothing of value. Not published; only the app container reaches it.
+  db-test:
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ortopol
+      POSTGRES_PASSWORD: ortopol
+      POSTGRES_DB: ortopol
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - max_wal_size=256MB
+      - -c
+      - max_connections=200
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql
+        tmpfs:
+          size: 2147483648  # 2 GiB, data and WAL
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ortopol -d ortopol"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgis-data:
+  claude-config:
