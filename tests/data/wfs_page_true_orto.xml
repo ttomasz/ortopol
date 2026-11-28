@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding="UTF-8" ?>
+<wfs:FeatureCollection
+   xmlns:gugik="http://www.gugik.gov.pl"
+   xmlns:gml="http://www.opengis.net/gml/3.2"
+   xmlns:wfs="http://www.opengis.net/wfs/2.0"
+   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:schemaLocation="http://www.gugik.gov.pl https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WFS/SkorowidzPrawdziwejOrtofotomapy?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=gugik:SkorowidzPrawdziwejOrtofomapy&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B%20version%3D3.2 http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd"
+   timeStamp="2026-09-19T14:48:37" numberMatched="unknown" numberReturned="2"
+   next="https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WFS/SkorowidzPrawdziwejOrtofotomapy?SERVICE=WFS&amp;REQUEST=GetFeature&amp;VERSION=2.0.0&amp;TYPENAMES=gugik%3ASkorowidzPrawdziwejOrtofomapy&amp;COUNT=1000&amp;SRSNAME=EPSG%3A4326&amp;STARTINDEX=1000">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4326">
+      		<gml:lowerCorner>51.677084 18.343750</gml:lowerCorner>
+      		<gml:upperCorner>54.593750 19.640625</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+    <wfs:member>
+      <gugik:SkorowidzPrawdziwejOrtofomapy gml:id="SkorowidzPrawdziwejOrtofomapy.1007173">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4326">
+        		<gml:lowerCorner>54.427084 18.578125</gml:lowerCorner>
+        		<gml:upperCorner>54.437500 18.593750</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <gugik:msGeometry>
+          <gml:Polygon gml:id="SkorowidzPrawdziwejOrtofomapy.1007173.1" srsName="urn:ogc:def:crs:EPSG::4326">
+            <gml:exterior>
+              <gml:LinearRing>
+                <gml:posList srsDimension="2">54.432291 18.578125 54.437500 18.578125 54.437500 18.585937 54.437500 18.593750 54.432291 18.593750 54.427084 18.593750 54.427084 18.585937 54.427084 18.578125 54.432291 18.578125 </gml:posList>
+              </gml:LinearRing>
+            </gml:exterior>
+          </gml:Polygon>
+        </gugik:msGeometry>
+        <gugik:godlo>N-34-50-C-a-4-3-2</gugik:godlo>
+        <gugik:akt_rok>2020</gugik:akt_rok>
+        <gugik:piksel>0.05</gugik:piksel>
+        <gugik:kolor>RGB</gugik:kolor>
+        <gugik:zrodlo_danych>Zdj. cyfrowe</gugik:zrodlo_danych>
+        <gugik:uklad_xy>PL-1992</gugik:uklad_xy>
+        <gugik:modul_archiwizacji>1:2500</gugik:modul_archiwizacji>
+        <gugik:nr_zglosz>DFT.7201.031.2020</gugik:nr_zglosz>
+        <gugik:akt_data gml:id="SkorowidzPrawdziwejOrtofomapy.1007173.akt_data"><gml:timePosition>2020-05-20</gml:timePosition></gugik:akt_data>
+        <gugik:czy_ark_wypelniony>TAK</gugik:czy_ark_wypelniony>
+        <gugik:url_do_pobrania>https://opendata.geoportal.gov.pl/DaneFotogrametryczne/TrueOrtho/73912/73912_1007173_N-34-50-C-a-4-3-2.tif</gugik:url_do_pobrania>
+        <gugik:dt_pzgik gml:id="SkorowidzPrawdziwejOrtofomapy.1007173.dt_pzgik"><gml:timePosition>2021-05-05</gml:timePosition></gugik:dt_pzgik>
+      </gugik:SkorowidzPrawdziwejOrtofomapy>
+    </wfs:member>
+    <wfs:member>
+      <gugik:SkorowidzPrawdziwejOrtofomapy gml:id="SkorowidzPrawdziwejOrtofomapy.1007335">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4326">
+        		<gml:lowerCorner>54.439203 18.579548</gml:lowerCorner>
+        		<gml:upperCorner>54.443755 18.591943</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <gugik:msGeometry>
+          <gml:Polygon gml:id="SkorowidzPrawdziwejOrtofomapy.1007335.1" srsName="urn:ogc:def:crs:EPSG::4326">
+            <gml:exterior>
+              <gml:LinearRing>
+                <gml:posList srsDimension="2">54.439263 18.579548 54.443755 18.579612 54.443695 18.591943 54.439203 18.591878 54.439263 18.579548 </gml:posList>
+              </gml:LinearRing>
+            </gml:exterior>
+          </gml:Polygon>
+        </gugik:msGeometry>
+        <gugik:godlo>6.222.25.04.2</gugik:godlo>
+        <gugik:akt_rok>2020</gugik:akt_rok>
+        <gugik:piksel>0.05</gugik:piksel>
+        <gugik:kolor>CIR</gugik:kolor>
+        <gugik:zrodlo_danych>Zdj. cyfrowe</gugik:zrodlo_danych>
+        <gugik:uklad_xy>PL-2000:S6</gugik:uklad_xy>
+        <gugik:modul_archiwizacji>1:1000</gugik:modul_archiwizacji>
+        <gugik:nr_zglosz>DFT.7201.031.2020</gugik:nr_zglosz>
+        <gugik:akt_data gml:id="SkorowidzPrawdziwejOrtofomapy.1007335.akt_data"><gml:timePosition>2020-05-20</gml:timePosition></gugik:akt_data>
+        <gugik:czy_ark_wypelniony>TAK</gugik:czy_ark_wypelniony>
+        <gugik:url_do_pobrania>https://opendata.geoportal.gov.pl/DaneFotogrametryczne/TrueOrtho/73907/73907_1007335_6.222.25.04.2.tif</gugik:url_do_pobrania>
+        <gugik:dt_pzgik gml:id="SkorowidzPrawdziwejOrtofomapy.1007335.dt_pzgik"><gml:timePosition>2021-05-05</gml:timePosition></gugik:dt_pzgik>
+      </gugik:SkorowidzPrawdziwejOrtofomapy>
+    </wfs:member>
+</wfs:FeatureCollection>

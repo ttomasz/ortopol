@@ -1,0 +1,79 @@
+<?xml version='1.0' encoding="UTF-8" ?>
+<wfs:FeatureCollection
+   xmlns:gugik="http://www.gugik.gov.pl"
+   xmlns:gml="http://www.opengis.net/gml/3.2"
+   xmlns:wfs="http://www.opengis.net/wfs/2.0"
+   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:schemaLocation="http://www.gugik.gov.pl https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WFS/Skorowidze?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=gugik:SkorowidzOrtofomapy2026&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B%20version%3D3.2 http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd"
+   timeStamp="2026-09-19T14:48:36" numberMatched="unknown" numberReturned="2">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4326">
+      		<gml:lowerCorner>49.291666 15.062500</gml:lowerCorner>
+      		<gml:upperCorner>53.479166 21.233555</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+    <wfs:member>
+      <gugik:SkorowidzOrtofomapy2026 gml:id="SkorowidzOrtofomapy2026.1596627">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4326">
+        		<gml:lowerCorner>50.029552 20.218232</gml:lowerCorner>
+        		<gml:upperCorner>50.038691 20.240708</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <gugik:msGeometry>
+          <gml:Polygon gml:id="SkorowidzOrtofomapy2026.1596627.1" srsName="urn:ogc:def:crs:EPSG::4326">
+            <gml:exterior>
+              <gml:LinearRing>
+                <gml:posList srsDimension="2">50.038543 20.218232 50.038691 20.240566 50.029701 20.240708 50.029552 20.218378 50.038543 20.218232 </gml:posList>
+              </gml:LinearRing>
+            </gml:exterior>
+          </gml:Polygon>
+        </gugik:msGeometry>
+        <gugik:godlo>7.124.14.01</gugik:godlo>
+        <gugik:akt_rok>2026</gugik:akt_rok>
+        <gugik:piksel>0.03</gugik:piksel>
+        <gugik:kolor>RGB</gugik:kolor>
+        <gugik:zrodlo_danych>Zdj. cyfrowe</gugik:zrodlo_danych>
+        <gugik:uklad_xy>PL-2000:S7</gugik:uklad_xy>
+        <gugik:modul_archiwizacji>1:2000</gugik:modul_archiwizacji>
+        <gugik:nr_zglosz>DFT.7201.008.2026</gugik:nr_zglosz>
+        <gugik:akt_data gml:id="SkorowidzOrtofomapy2026.1596627.akt_data"><gml:timePosition>2026-02-27</gml:timePosition></gugik:akt_data>
+        <gugik:czy_ark_wypelniony>TAK</gugik:czy_ark_wypelniony>
+        <gugik:url_do_pobrania>https://opendata.geoportal.gov.pl/ortofotomapa/84044/84044_1596627_7.124.14.01.tif</gugik:url_do_pobrania>
+        <gugik:dt_pzgik gml:id="SkorowidzOrtofomapy2026.1596627.dt_pzgik"><gml:timePosition>2026-06-23</gml:timePosition></gugik:dt_pzgik>
+        <gugik:wlk_pliku_mb>1049</gugik:wlk_pliku_mb>
+      </gugik:SkorowidzOrtofomapy2026>
+    </wfs:member>
+    <wfs:member>
+      <gugik:SkorowidzOrtofomapy2026 gml:id="SkorowidzOrtofomapy2026.1596598">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4326">
+        		<gml:lowerCorner>49.992956 20.129548</gml:lowerCorner>
+        		<gml:upperCorner>50.002112 20.152022</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <gugik:msGeometry>
+          <gml:Polygon gml:id="SkorowidzOrtofomapy2026.1596598.1" srsName="urn:ogc:def:crs:EPSG::4326">
+            <gml:exterior>
+              <gml:LinearRing>
+                <gml:posList srsDimension="2">50.001946 20.129548 50.002112 20.151864 49.993121 20.152022 49.992956 20.129710 50.001946 20.129548 </gml:posList>
+              </gml:LinearRing>
+            </gml:exterior>
+          </gml:Polygon>
+        </gugik:msGeometry>
+        <gugik:godlo>7.124.13.22</gugik:godlo>
+        <gugik:akt_rok>2026</gugik:akt_rok>
+        <gugik:piksel>0.03</gugik:piksel>
+        <gugik:kolor>RGB</gugik:kolor>
+        <gugik:zrodlo_danych>Zdj. cyfrowe</gugik:zrodlo_danych>
+        <gugik:uklad_xy>PL-2000:S7</gugik:uklad_xy>
+        <gugik:modul_archiwizacji>1:2000</gugik:modul_archiwizacji>
+        <gugik:nr_zglosz>DFT.7201.008.2026</gugik:nr_zglosz>
+        <gugik:akt_data gml:id="SkorowidzOrtofomapy2026.1596598.akt_data"><gml:timePosition>2026-02-27</gml:timePosition></gugik:akt_data>
+        <gugik:czy_ark_wypelniony>NIE</gugik:czy_ark_wypelniony>
+        <gugik:url_do_pobrania>https://opendata.geoportal.gov.pl/ortofotomapa/84044/84044_1596598_7.124.13.22.tif</gugik:url_do_pobrania>
+        <gugik:dt_pzgik gml:id="SkorowidzOrtofomapy2026.1596598.dt_pzgik"><gml:timePosition>2026-06-23</gml:timePosition></gugik:dt_pzgik>
+        <gugik:wlk_pliku_mb>847</gugik:wlk_pliku_mb>
+      </gugik:SkorowidzOrtofomapy2026>
+    </wfs:member>
+</wfs:FeatureCollection>
