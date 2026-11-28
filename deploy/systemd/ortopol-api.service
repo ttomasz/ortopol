@@ -1,0 +1,44 @@
+[Unit]
+Description=ortopol tile API (uvicorn)
+Documentation=file:///opt/ortopol/current
+After=network-online.target postgresql@18-main.service
+Wants=network-online.target
+RequiresMountsFor=/srv/ortopol/data
+
+[Service]
+Type=exec
+User=ortopol
+Group=ortopol
+EnvironmentFile=/etc/ortopol/ortopol.env
+EnvironmentFile=-/opt/ortopol/current/release.env
+WorkingDirectory=/var/lib/ortopol
+ExecStart=/opt/ortopol/current/.venv/bin/ortopol serve
+Restart=on-failure
+RestartSec=2s
+# No swap on the VM: a leak restarts the API instead of waking the OOM killer.
+MemoryMax=8G
+
+# Sandbox: reads COGs, writes nothing.
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

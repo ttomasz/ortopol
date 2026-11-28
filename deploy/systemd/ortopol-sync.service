@@ -1,0 +1,35 @@
+[Unit]
+Description=ortopol catalog sync from the GUGiK WFS (D14)
+After=network-online.target postgresql@18-main.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ortopol
+Group=ortopol
+EnvironmentFile=/etc/ortopol/ortopol.env
+EnvironmentFile=-/opt/ortopol/current/release.env
+WorkingDirectory=/var/lib/ortopol
+ExecStart=/opt/ortopol/current/.venv/bin/ortopol sync
+Nice=5
+
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

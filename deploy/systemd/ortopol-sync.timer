@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly ortopol catalog sync
+
+[Timer]
+OnCalendar=Mon *-*-* 03:00:00 UTC
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

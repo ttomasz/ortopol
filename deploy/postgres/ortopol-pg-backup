@@ -1,0 +1,11 @@
+#!/bin/sh
+# Nightly logical backup of the ortopol database (and roles) to the data volume.
+set -eu
+dir=/srv/ortopol/backups
+keep_days=14
+ts=$(date -u +%Y%m%dT%H%M%SZ)
+pg_dump --format=custom --dbname=ortopol --file="$dir/ortopol-$ts.dump.partial"
+mv "$dir/ortopol-$ts.dump.partial" "$dir/ortopol-$ts.dump"
+pg_dumpall --globals-only --no-role-passwords > "$dir/globals-$ts.sql"
+find "$dir" -maxdepth 1 -type f \( -name 'ortopol-*.dump' -o -name 'globals-*.sql' -o -name '*.partial' \) -mtime +"$keep_days" -delete
+echo "backup ok: $dir/ortopol-$ts.dump ($(du -h "$dir/ortopol-$ts.dump" | cut -f1))"

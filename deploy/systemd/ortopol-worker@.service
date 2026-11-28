@@ -1,0 +1,54 @@
+# One instance per conversion slot: systemctl enable --now ortopol-worker@{1..N}
+# (docs/architecture.md, "Running workers"; one per vCPU).
+[Unit]
+Description=ortopol ingest worker %i
+After=network-online.target postgresql@18-main.service
+Wants=network-online.target
+RequiresMountsFor=/srv/ortopol/data /var/lib/ortopol/tmp
+
+[Service]
+Type=exec
+User=ortopol
+Group=ortopol
+EnvironmentFile=/etc/ortopol/ortopol.env
+EnvironmentFile=-/opt/ortopol/current/release.env
+WorkingDirectory=/var/lib/ortopol
+ExecStart=/opt/ortopol/current/.venv/bin/ortopol worker
+# Restart on any exit; the worker exits non-zero on its watchdog or a lost
+# database connection and expects to be started again.
+Restart=always
+RestartSec=5s
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStopSec=90s
+
+# Ingest yields to the API for CPU and disk.
+CPUWeight=50
+IOWeight=50
+# Measured peak is 622 MB per step; this only stops a runaway.
+MemoryMax=4G
+
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/ortopol/data /var/lib/ortopol/tmp
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

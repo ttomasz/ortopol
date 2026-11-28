@@ -1,0 +1,26 @@
+[Unit]
+Description=Nightly pg_dump of the ortopol database
+RequiresMountsFor=/srv/ortopol
+After=postgresql@18-main.service
+Requires=postgresql@18-main.service
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+UMask=0077
+ExecStart=/usr/local/sbin/ortopol-pg-backup
+ProtectSystem=strict
+ReadWritePaths=/srv/ortopol/backups
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+Nice=10
+IOSchedulingClass=idle
