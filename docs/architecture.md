@@ -324,7 +324,10 @@ A failed conversion re-downloads on retry — 2 minutes against a 16-minute job.
    2 GB on this 31 GB machine. With the island pass (2026-11-29), measured on a
    synthetic sheet of the same size on another machine: 759 MB and 90 s, against
    479 MB and 69 s for the two-pass version there. The runs and fill counts
-   recorded in pass 2 cost most of the difference.
+   recorded in pass 2 cost most of the difference. Real sheets go higher: on the
+   server, a 1,778 Mpx sheet (0.03 m) peaked at **876 MB** for the whole job
+   (`wait4`), against 615 MB before the island pass, and its collar mask took
+   112 s against 93 s.
 
    **Our own code, not GDAL's `nearblack`** (D46): `processing/collar.py`.
 5. **Convert:** `rasterio.shutil.copy(..., driver="COG", ...)`. It's roughly 2× faster
@@ -794,9 +797,10 @@ Any launcher that meets these conditions works:
   Sharing is safe because each job's directory carries its own `flock`.
 - **The shared worker role** in the database settings (D39).
 - **One worker per vCPU.** Memory doesn't limit it: the largest steps peak at
-  759 MB (collar mask, with the island pass) and 622 MB (grayscale
-  expansion) on a sheet of the archive's largest size, and conversion at 208 MB. The steps run one after
-  another.
+  about 880 MB (collar mask, with the island pass: 876 MB measured for a whole
+  job on a real 1,778 Mpx sheet) and 622 MB (grayscale expansion) on sheets of
+  the archive's largest size, and conversion at 208 MB. The steps run one
+  after another.
 
 Ways that meet them:
 

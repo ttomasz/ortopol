@@ -38,8 +38,9 @@ are local to a strip. Column runs carry one row of state: downward in pass 1,
 which writes the mask, and upward in pass 2, which re-reads the source and
 clears the mask wherever a bottom run reaches. Measured at that size: 457 MB
 peak and 56 s with 512-row strips, 275 MB and 66 s with 256; with the island
-pass, 759 MB and 90 s (against 479 MB and 69 s for two passes on that machine). The mask came out
-pixel-identical to the PoC's there and on all five real sheets the PoC masked
+pass, 759 MB and 90 s (against 479 MB and 69 s for two passes on that
+machine). A real 1,778 Mpx sheet peaked at 876 MB for its whole job, against
+615 MB before the island pass. The mask came out pixel-identical to the PoC's there and on all five real sheets the PoC masked
 (four 2001 at 0.75 m, one 2022 digital at 0.05 m), checked outside the suite.
 """
 
@@ -82,7 +83,7 @@ ISLAND_NEAR_SHARE = 0.5
 ISLAND_MAX_RUNS = 2_000_000
 
 #: Rows read at a time. 512 kept a full-size sheet at 457 MB peak before the
-#: island pass, 759 MB with it.
+#: island pass, 759 MB with it (876 MB for a whole job on a real 1,778 Mpx sheet).
 STRIP_ROWS = 512
 
 #: GDAL's block cache for this step, in MB. With GDAL's default of 5% of RAM,
