@@ -174,9 +174,11 @@ in the devcontainer, which has no `/dev/fuse`. It:
 
 - mounts the VM's `/srv/ortopol` with sshfs, running the sftp server as `ortopol`
   through `eouser`'s sudo, so COGs are created as `ortopol`. The worker's
-  `data_dir` is `<mount>/data`. The mount point is mode 555 while nothing is
-  mounted, so a worker started without the mount fails before claiming a sheet
-  rather than publishing to the local disk;
+  `data_dir` is `<mount>/data`. While nothing is mounted, `<mount>/data` is a
+  placeholder file (the mount hides it, fuse3 allows that), so a worker started
+  without the mount fails before claiming a sheet rather than publishing to the
+  local disk. A read-only mount point would do the same, but `fusermount3`
+  refuses to mount on one;
 - tunnels to `127.0.0.1:5432` as `ortopol` with its SCRAM password;
 - refuses to start unless the checkout matches the VM's release and is clean,
   and if any `ORTOPOL_COG_*` is set (a different `profile_version`);
