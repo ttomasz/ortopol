@@ -5,8 +5,11 @@ import time
 
 import httpx2
 
-#: Generic on purpose: nothing identifying the operator goes to GUGiK.
-USER_AGENT = "ortopol"
+from ortopol import __version__
+
+#: Product, version, and the public repo, so GUGiK's admins can see what is
+#: fetching and where to report a problem instead of just blocking it.
+USER_AGENT = f"ortopol/{__version__} (+https://github.com/ttomasz/ortopol)"
 
 #: When a 429 carries no usable ``Retry-After``.
 DEFAULT_RETRY_AFTER_S = 60.0

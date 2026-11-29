@@ -984,7 +984,8 @@ All verified against the live service on 2026-09-19. The full index is archived 
   `LowerBoundary`/`UpperBoundary`, which are `PropertyIsBetween`'s children. It
   appears to work through server leniency. Use a well-formed `PropertyIsBetween`.
 - Paging is `STARTINDEX` + `COUNT`. Be polite: serial paging, retry on 429/5xx with
-  backoff, identifying User-Agent.
+  backoff, identifying User-Agent:
+  `ortopol/<version> (+https://github.com/ttomasz/ortopol)`.
 
 ## Decisions
 
