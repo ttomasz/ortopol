@@ -361,6 +361,13 @@ A failed conversion re-downloads on retry — 2 minutes against a 16-minute job.
    `make_valid` (2026-11-29). Simplified edges aren't axis-aligned, so a vertex
    10⁻¹⁰ m from another part's edge in 3857 can land across it in 4326: seen on
    M-34-87-B-d-1.
+
+   A sheet whose only imagery is under 25 m² is therefore `skipped`, on purpose
+   (decided 2026-11-29): a sliver that small adds nothing worth a COG. Seen on
+   N-33-69-A-a-3-2, a 2024 coastal sheet that is 99.99996% black fill with a
+   1.87 m² wedge of sea in one corner. The old code would have published it as a
+   2.3 MB COG with a 2 m² footprint, and a filled 2025 sheet covers that corner
+   anyway.
 7. **Publish.** The child moves the COG to a new path unique to this attempt
    (`storage.output_path`, under `data_dir`). It uses `os.replace` on one
    filesystem. Across volumes, which fails with `EXDEV`, it copies to
