@@ -145,6 +145,26 @@ def test_growing_reaches_a_footprint_just_short_of_the_tile() -> None:
     assert _ids(s for s, _ in tiles.contributors(rows, Z, X, Y, min_share=0.0, grow_m=1.0)) == [1]
 
 
+def test_growing_clips_first_with_the_same_result() -> None:
+    # Many small parts across and around the tile, as on a noisy partial scan.
+    b = tiles.tile_bounds(Z, X, Y)
+    size = b[2] - b[0]
+    rng = np.random.default_rng(5)
+    corners = rng.uniform(-0.5, 1.5, (400, 2)) * size + (b[0], b[1])
+    parts = [box(x, y, x + size / 40, y + size / 40) for x, y in corners]
+    fp = shapely.transform(shapely.unary_union(parts), _to_lonlat)
+    fp = MultiPolygon(list(getattr(fp, "geoms", [fp])))
+    rows = [_sheet(1, geom_footprint=fp), _sheet(2, geom_footprint=_lonlat_box(Z, X, Y))]
+    walk = tiles.contributors(rows, Z, X, Y, min_share=0.0, grow_m=1.0)
+
+    # The pre-clip computation: buffer the whole footprint, then cut the tile.
+    grow = 1.0 / math.cos(math.radians(tiles._lat((b[1] + b[3]) / 2)))
+    whole = tiles.to_mercator(fp).buffer(grow).intersection(box(*b))
+    assert walk[0][0].id == 1
+    assert walk[0][1] == pytest.approx(whole.area / box(*b).area, rel=1e-9)
+    assert walk[1][1] == pytest.approx(1 - walk[0][1], rel=1e-9)
+
+
 def _to_lonlat(coords: np.ndarray) -> np.ndarray:
     r = 6378137.0
     return np.column_stack([

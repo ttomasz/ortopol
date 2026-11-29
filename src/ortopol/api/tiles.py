@@ -335,6 +335,11 @@ def contributors(
             continue
         footprint = to_mercator(sheet.geom_footprint)
         if grow:
+            # Clip before growing: only footprint within ``grow`` of the tile can
+            # reach it, and buffering a whole many-part footprint took 3.2 s.
+            footprint = footprint.intersection(
+                tile_box.buffer(grow, join_style="mitre")
+            )
             footprint = footprint.buffer(grow)
         part = footprint.intersection(tile_box)
         if part.is_empty:

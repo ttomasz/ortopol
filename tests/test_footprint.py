@@ -14,9 +14,17 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 from rasterio.warp import transform as warp_transform
-from shapely.geometry import MultiPolygon
+from rasterio.crs import CRS
+from rasterio.warp import transform_geom
+from shapely.geometry import MultiPolygon, Polygon, shape
 
-from ortopol.processing.footprint import GROUND_PIXEL_M, extract, read_factor
+from ortopol.processing.footprint import (
+    GROUND_PIXEL_M,
+    MIN_PART_M2,
+    extract,
+    read_factor,
+    to_wgs84,
+)
 
 Z = {17: 1.194328566955879, 18: 0.5971642834779395, 19: 0.29858214173896974,
      20: 0.14929107086948487, 21: 0.07464553543474244}  # fmt: skip
@@ -102,3 +110,42 @@ def test_rejects_non_mercator(tmp_path: Path) -> None:
     path = _write(tmp_path / "2180.tif", alpha, res=1.0, crs="EPSG:2180")
     with pytest.raises(ValueError, match="EPSG:3857"):
         extract(path)
+
+
+def _ground_m2(geom) -> float:
+    """Area of a lon/lat geometry in ground square metres (equal-area CRS)."""
+    return shape(transform_geom("EPSG:4326", "EPSG:3035", geom.__geo_interface__)).area
+
+
+def test_specks_are_dropped(tmp_path: Path) -> None:
+    # z19 at 52.2°N reads at factor 5, ~0.84 m² per read pixel.
+    alpha = np.zeros((400, 400), np.uint8)
+    alpha[0:200, 0:200] = 255  # the imagery
+    alpha[300:310, 300:310] = 255  # 2x2 read px, ~3 m²: a speck
+    alpha[250:300, 250:300] = 255  # 10x10 read px, ~84 m²: kept
+    fp = extract(_write(tmp_path / "specks.tif", alpha, res=Z[19]))
+    assert fp.is_valid and len(fp.geoms) == 2
+    assert min(_ground_m2(g) for g in fp.geoms) >= MIN_PART_M2
+
+
+def test_only_specks_is_none(tmp_path: Path) -> None:
+    alpha = np.zeros((400, 400), np.uint8)
+    alpha[100:105, 100:105] = 255
+    assert extract(_write(tmp_path / "speck.tif", alpha, res=Z[19])) is None
+
+
+def test_reprojection_that_breaks_validity_is_repaired() -> None:
+    # Two parts of a real partial B/W scan's footprint (M-34-87-B-d-1), cut
+    # down: 1e-10 m apart in EPSG:3857, crossing once reprojected to 4326.
+    a = Polygon([(2160069.0621678066, 6373212.511832676), (2160066.812168147, 6373212.511832676),
+                 (2160066.812168147, 6373218.511832676), (2160070.5621678066, 6373218.511832676)])
+    b = Polygon([(2160075.78381064, 6373213.123175537), (2160069.8121678056, 6373210.734518404),
+                 (2160069.8121678056, 6373215.511832671), (2160075.78381064, 6373215.511832671)])  # fmt: skip
+    pair = MultiPolygon([a, b])
+    assert pair.is_valid
+    raw = shape(transform_geom("EPSG:3857", "EPSG:4326", pair.__geo_interface__))
+    assert not raw.is_valid  # the case being repaired
+
+    fp = to_wgs84(pair, CRS.from_epsg(3857))
+    assert isinstance(fp, MultiPolygon) and fp.is_valid
+    assert fp.area == pytest.approx(raw.area, rel=1e-6)

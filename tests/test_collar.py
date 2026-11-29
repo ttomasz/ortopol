@@ -14,7 +14,14 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 
-from ortopol.processing.collar import BRIGHT_MIN, DARK_MAX, write_collar_mask
+from ortopol.processing.collar import (
+    BRIGHT_MIN,
+    DARK_MAX,
+    ISLAND_MAX_PX,
+    ISLAND_NEAR,
+    ISLAND_NEAR_SHARE,
+    write_collar_mask,
+)
 
 
 def _write(path: Path, data: np.ndarray, **extra) -> Path:
@@ -43,6 +50,36 @@ def _reference(data: np.ndarray) -> np.ndarray:
         out |= acc(flat[:, ::-1], axis=1)[:, ::-1]
         out |= acc(flat, axis=0)
         out |= acc(flat[::-1, :], axis=0)[::-1, :]
+    return out
+
+
+def _reference_with_islands(data: np.ndarray, max_px: int = ISLAND_MAX_PX) -> np.ndarray:
+    """``_reference`` plus the island rule, by breadth-first search on the array."""
+    collar = _reference(data)
+    near = (data.max(axis=0) <= DARK_MAX + ISLAND_NEAR) | (
+        data.min(axis=0) >= BRIGHT_MIN - ISLAND_NEAR
+    )
+    h, w = collar.shape
+    seen = collar.copy()
+    out = collar.copy()
+    for r0 in range(h):
+        for c0 in range(w):
+            if seen[r0, c0]:
+                continue
+            seen[r0, c0] = True
+            area, queue = [], [(r0, c0)]
+            while queue:
+                r, c = queue.pop()
+                area.append((r, c))
+                for dr in (-1, 0, 1):
+                    for dc in (-1, 0, 1):
+                        rr, cc = r + dr, c + dc
+                        if 0 <= rr < h and 0 <= cc < w and not seen[rr, cc]:
+                            seen[rr, cc] = True
+                            queue.append((rr, cc))
+            rows, cols = np.array(area).T
+            if len(area) <= max_px and near[rows, cols].sum() >= ISLAND_NEAR_SHARE * len(area):
+                out[rows, cols] = True
     return out
 
 
@@ -162,8 +199,115 @@ def test_refuses_a_source_that_already_has_a_mask(tmp_path: Path, kind: str) -> 
     assert not Path(f"{path}.msk").exists()
 
 
-def test_progress_covers_both_passes(tmp_path: Path) -> None:
+def test_progress_covers_every_pass(tmp_path: Path) -> None:
     path = _write(tmp_path / "s.tif", _sheet(h=50))
     calls: list[tuple[int, int]] = []
     write_collar_mask(path, strip_rows=16, progress=lambda done, total: calls.append((done, total)))
-    assert calls == [(i, 8) for i in range(1, 9)]  # 4 strips, two passes
+    assert calls == [(i, 12) for i in range(1, 13)]  # 4 strips, three passes
+
+
+def test_progress_ends_at_total_without_a_collar(tmp_path: Path) -> None:
+    path = _write(tmp_path / "s.tif", np.full((3, 50, 40), 120, np.uint8))
+    calls: list[tuple[int, int]] = []
+    write_collar_mask(path, strip_rows=16, progress=lambda done, total: calls.append((done, total)))
+    assert calls[-1] == (12, 12)
+
+
+# --- islands: fill the runs couldn't reach -----------------------------------
+
+
+def _noisy_fill(fill: int, h: int = 64, w: int = 96) -> np.ndarray:
+    """Imagery on the left half, fill on the right with noise every few pixels
+    that breaks every straight run into the fill's interior."""
+    data = np.full((3, h, w), 120, np.uint8)
+    data[:, :, w // 2 :] = fill
+    noisy = 245 if fill == 255 else 20  # near the fill, but not flat
+    data[:, 4 : h - 4 : 3, w // 2 + 4 : w - 4 : 3] = noisy
+    return data
+
+
+@pytest.mark.parametrize("fill", [0, 255])
+@pytest.mark.parametrize("strip_rows", [5, 16, 512])
+def test_fill_islands_are_cleared(tmp_path: Path, fill: int, strip_rows: int) -> None:
+    data = _noisy_fill(fill)
+    path = _write(tmp_path / "s.tif", data)
+    run_rule = _reference(data)
+    assert not run_rule[:, 48:].all()  # the runs alone leave specks
+    fraction = write_collar_mask(path, strip_rows=strip_rows)
+    collar = _mask(path)
+    assert collar[:, 48:].all() and not collar[:, :48].any()
+    assert fraction == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("strip_rows", [3, 16, 512])
+def test_islands_match_whole_array_search(tmp_path: Path, seed: int, strip_rows: int) -> None:
+    # Fill with noise at random levels, some near the fill and some not, and
+    # imagery blobs of every size: islands of every shape, many spanning strips.
+    rng = np.random.default_rng(seed)
+    h, w = 70, 90
+    data = np.full((3, h, w), 255, np.uint8)
+    noise = rng.random((h, w)) < 0.15
+    data[:, noise] = rng.choice([240, 200, 120], noise.sum())
+    for _ in range(6):
+        r, c, s = rng.integers(0, h), rng.integers(0, w), rng.integers(1, 12)
+        data[:, r : r + s, c : c + 2 * s] = 110
+    path = _write(tmp_path / "s.tif", data)
+    fraction = write_collar_mask(path, strip_rows=strip_rows)
+    expected = _reference_with_islands(data)
+    assert not np.array_equal(expected, _reference(data))  # islands were cleared
+    np.testing.assert_array_equal(_mask(path), expected)
+    assert fraction == pytest.approx(expected.mean())
+
+
+def test_small_imagery_island_stays(tmp_path: Path) -> None:
+    data = np.full((3, 40, 40), 255, np.uint8)
+    data[:, 10:20, 10:20] = 110  # e.g. a corner sliver cut off by the collar
+    path = _write(tmp_path / "s.tif", data)
+    write_collar_mask(path)
+    collar = _mask(path)
+    assert not collar[10:20, 10:20].any()
+    assert collar.sum() == 40 * 40 - 100
+
+
+@pytest.mark.parametrize(("near_px", "cleared"), [(51, True), (49, False)])
+def test_island_goes_when_half_or_more_is_near_fill(
+    tmp_path: Path, near_px: int, cleared: bool
+) -> None:
+    data = np.full((3, 40, 40), 255, np.uint8)
+    island = np.full(100, 110, np.uint8)
+    island[:near_px] = BRIGHT_MIN - ISLAND_NEAR  # the loosest value still near
+    data[:, 10:20, 10:20] = island.reshape(10, 10)
+    path = _write(tmp_path / "s.tif", data)
+    write_collar_mask(path)
+    assert _mask(path)[10:20, 10:20].all() == cleared
+
+
+def test_large_near_fill_island_stays(tmp_path: Path) -> None:
+    # Snow-white area bigger than ISLAND_MAX_PX, cut off by a collar all around.
+    side = int(ISLAND_MAX_PX**0.5) + 2
+    data = np.full((3, side + 4, side + 4), 255, np.uint8)
+    data[:, 2:-2, 2:-2] = 240  # not flat, so the runs stop at it
+    path = _write(tmp_path / "s.tif", data)
+    write_collar_mask(path)
+    assert not _mask(path)[2:-2, 2:-2].any()
+
+
+def test_island_touching_imagery_diagonally_is_not_an_island(tmp_path: Path) -> None:
+    data = np.full((3, 30, 30), 255, np.uint8)
+    data[:, 5:25, 5:15] = 110  # imagery
+    data[:, 25, 15] = 245  # a near-fill pixel touching its corner
+    path = _write(tmp_path / "s.tif", data)
+    write_collar_mask(path)
+    assert not _mask(path)[25, 15]
+
+
+def test_island_pass_is_skipped_past_the_run_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    monkeypatch.setattr("ortopol.processing.collar.ISLAND_MAX_RUNS", 10)
+    data = _noisy_fill(255)
+    path = _write(tmp_path / "s.tif", data)
+    write_collar_mask(path)
+    np.testing.assert_array_equal(_mask(path), _reference(data))  # islands kept
+    assert "island pass skipped" in capsys.readouterr().err

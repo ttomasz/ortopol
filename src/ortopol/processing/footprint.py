@@ -16,11 +16,17 @@ from pathlib import Path
 import numpy as np
 import rasterio
 import rasterio.features
+import shapely
 from rasterio.crs import CRS
 from rasterio.warp import transform as warp_transform
 from rasterio.warp import transform_geom
-from shapely.geometry import MultiPolygon, shape
+from shapely.geometry import MultiPolygon, Polygon, shape
 from shapely.ops import unary_union
+
+#: Parts smaller than this, in ground square metres, are dropped. The collar
+#: mask's island pass should leave none; this keeps a stray speck from adding a
+#: part to every tile walk that meets the sheet.
+MIN_PART_M2 = 25.0
 
 #: Ground pixel size, in metres, at which the alpha band is read (D34). Finer
 #: outlines follow edges more closely and produce more edge slivers in tile
@@ -59,9 +65,14 @@ def extract(path: Path, *, simplify_px: float = 1.0) -> MultiPolygon | None:
     is ~1/cos(lat) mercator metres, about 1.6 m at 52°N, so the read factor comes
     from the sheet's own latitude.
 
-    The 3857 -> 4326 step maps x to longitude and y to latitude independently and
-    monotonically, so the pixel staircase stays axis-aligned and a valid polygon
-    stays valid.
+    Parts under ``MIN_PART_M2`` are dropped before simplifying; if nothing
+    is left the result is ``None``, as for an all-collar sheet.
+
+    The 3857 -> 4326 step moves vertices only, and simplified edges are no
+    longer axis-aligned, so a vertex lying on another part's edge can end up
+    across it. Measured on a partial B/W scan whose 12,220 parts were valid in
+    3857 and self-intersecting in 4326. An invalid result is repaired with
+    ``make_valid`` and only its polygons are kept.
     """
     with rasterio.open(path) as ds:
         if ds.crs != WEB_MERCATOR:
@@ -90,8 +101,24 @@ def extract(path: Path, *, simplify_px: float = 1.0) -> MultiPolygon | None:
     ]
     if not parts:
         return None
-    merged = unary_union(parts).simplify(
+    # A mercator square metre is cos²(lat) ground square metres.
+    min_area = MIN_PART_M2 / math.cos(math.radians(lat)) ** 2
+    merged = unary_union(parts)
+    kept = [p for p in getattr(merged, "geoms", [merged]) if p.area >= min_area]
+    if not kept:
+        return None
+    merged = MultiPolygon(kept).simplify(
         simplify_px * abs(transform.a), preserve_topology=True
     )
-    wgs84 = shape(transform_geom(crs, "EPSG:4326", merged.__geo_interface__))
-    return wgs84 if isinstance(wgs84, MultiPolygon) else MultiPolygon([wgs84])
+    return to_wgs84(merged, crs)
+
+
+def to_wgs84(geom, crs: CRS) -> MultiPolygon | None:
+    """``geom`` reprojected to EPSG:4326, repaired if that made it invalid."""
+    wgs84 = shape(transform_geom(crs, "EPSG:4326", geom.__geo_interface__))
+    if not wgs84.is_valid:
+        wgs84 = shapely.make_valid(wgs84)
+    polygons = [
+        p for p in shapely.get_parts(wgs84) if isinstance(p, Polygon) and not p.is_empty
+    ]
+    return MultiPolygon(polygons) if polygons else None

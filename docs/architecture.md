@@ -291,6 +291,20 @@ A failed conversion re-downloads on retry — 2 minutes against a 16-minute job.
      bright roofs and dark shadows are flat too, but don't reach an edge along a
      line. On one B/W sheet, 82.1% of pixels were near-white but only 73.7% were
      reachable from an edge;
+   - **islands** (2026-11-29): noise in the fill breaks the runs and leaves
+     specks of fill opaque, cut off from the imagery. On the one B/W sheet in
+     the MVP list (M-34-87-B-d-1, a partial 1995 scan) that was 16,791 specks,
+     mostly single pixels, drawn as white dots over whatever lies beneath. Its
+     footprint became 12,220 parts, and the tile walk took 3.2 s per tile. A
+     second pass also records each row's opaque runs; a third joins them into
+     8-connected areas and clears each one of at most 4,096 px where at least
+     half the pixels are within 32 levels of a fill. GDAL's polygonize was
+     tried first and rejected: 28 s and a 1.7 GB block cache on a 2,083 Mpx
+     mask, and over 200 s with the cache capped at 256 MB. Of the 24 scanned MVP sheets, 20
+     had such islands (up to 1,440 px: near-white lines along a sheet's edge,
+     grey specks at the frame). The colour test keeps real slivers: four
+     near-empty 2010 sheets keep a corner of imagery a few thousand pixels big
+     at values around 100;
    - the union of the dark and bright results is written as a `.msk` sidecar
      (`GDAL_TIFF_INTERNAL_MASK=FALSE`), which the COG driver turns into the alpha
      band. The PoC's sidecar was 0.3 MB for a 160 Mpx sheet. A sheet with nothing
@@ -307,7 +321,10 @@ A failed conversion re-downloads on retry — 2 minutes against a 16-minute job.
    PoC's on that sheet and on all five real sheets the PoC masked (four 2001 B/W
    at 0.75 m, one 2022 digital at 0.05 m). `GDAL_CACHEMAX` must be set: with
    GDAL's default of 5% of RAM, the dirty mask blocks alone took the same run to
-   2 GB on this 31 GB machine.
+   2 GB on this 31 GB machine. With the island pass (2026-11-29), measured on a
+   synthetic sheet of the same size on another machine: 759 MB and 90 s, against
+   479 MB and 69 s for the two-pass version there. The runs and fill counts
+   recorded in pass 2 cost most of the difference.
 
    **Our own code, not GDAL's `nearblack`** (D46): `processing/collar.py`.
 5. **Convert:** `rasterio.shutil.copy(..., driver="COG", ...)`. It's roughly 2× faster
@@ -335,7 +352,11 @@ A failed conversion re-downloads on retry — 2 minutes against a 16-minute job.
    sheet and shows up in `/status`, instead of spreading across the archive.
    The WebP quality can't be checked; it isn't stored in the file.
 6. Extract the valid-data footprint → `geom_footprint`. If it's empty, the sheet was
-   all collar: `skipped`, with nothing to publish.
+   all collar: `skipped`, with nothing to publish. Parts under 25 m² are dropped,
+   and a footprint the reprojection to 4326 made invalid is repaired with
+   `make_valid` (2026-11-29). Simplified edges aren't axis-aligned, so a vertex
+   10⁻¹⁰ m from another part's edge in 3857 can land across it in 4326: seen on
+   M-34-87-B-d-1.
 7. **Publish.** The child moves the COG to a new path unique to this attempt
    (`storage.output_path`, under `data_dir`). It uses `os.replace` on one
    filesystem. Across volumes, which fails with `EXDEV`, it copies to
@@ -773,8 +794,8 @@ Any launcher that meets these conditions works:
   Sharing is safe because each job's directory carries its own `flock`.
 - **The shared worker role** in the database settings (D39).
 - **One worker per vCPU.** Memory doesn't limit it: the largest steps peak at
-  622 MB (grayscale expansion) and 457 MB (collar mask) on a sheet of the
-  archive's largest size, and conversion at 208 MB. The steps run one after
+  759 MB (collar mask, with the island pass) and 622 MB (grayscale
+  expansion) on a sheet of the archive's largest size, and conversion at 208 MB. The steps run one after
   another.
 
 Ways that meet them:
@@ -969,7 +990,7 @@ All verified against the live service on 2026-09-19. The full index is archived 
 | D8 | Alpha band vs internal mask | **Alpha band** (2026-11-24), `cog_add_alpha`: safer for web clients. The collar mask's `.msk` sidecar is folded into it by the COG driver |
 | D25 | Partially-filled sheets, `czy_ark_wypelniony = NIE`, 42,777 rows | **Ingest them, and rank them below filled sheets of the same colour** (2026-11-24): colour stays the first key (D27), fill status is the second, then each policy's own keys. The footprint and collar mask turn the unfilled part into transparency, so where a partial sheet is the only coverage it is still used. The flag is reliable: measured on B/W sheets, `TAK` came out 0.0–0.9% fill and `NIE` 71–96% |
 | D10 | `profile_version` semantics | **Explicit** (2026-11-24): a changed encoding setting re-queues nothing by itself. `ortopol reprocess --stale-profile`, with `--year` and `--dry-run`, does it, so a config typo can't start ~1,500 CPU-days of reconversion. Old COGs keep serving until each replacement lands (D42), and ETags pick up the new ones (D33) |
-| D46 | Collar masking | **Our own streamed mask, not GDAL's `nearblack`** (2026-11-24). Same result, measured through rasterio's bundled GDAL 3.12.2 with `-color 0,0,0 -color 255,255,255 -near 8 -nb 0 -setmask`. On the five real collar sheets its mask matched ours to within 0.005% and never missed a pixel we mask. The z21 COG of a real 0.05 m sheet differed in alpha on 6 of 211 M pixels, and conversion took the same time (64.1 vs 64.7 s). Rejected because `nearblack` always writes the image back, line by line, in both passes (`GF_Write` in `nearblack_lib.cpp`). In place, that re-encodes our JPEG sources, a second lossy generation. With `-o`, it writes a full copy of every sheet, collar or not: 252–473 MB for a 160 Mpx sheet, and 6 GB uncompressed (137 s) at the largest 2,083 Mpx against our 457 MB peak and a sidecar of under a megabyte (56 s). Using it would also mean the GDAL CLI or Python bindings in the image. Its `-nb` tolerance and `floodfill` algorithm for concave collars weren't needed on any sheet seen |
+| D46 | Collar masking | **Our own streamed mask, not GDAL's `nearblack`** (2026-11-24). Same result, measured through rasterio's bundled GDAL 3.12.2 with `-color 0,0,0 -color 255,255,255 -near 8 -nb 0 -setmask`. On the five real collar sheets its mask matched ours to within 0.005% and never missed a pixel we mask. The z21 COG of a real 0.05 m sheet differed in alpha on 6 of 211 M pixels, and conversion took the same time (64.1 vs 64.7 s). Rejected because `nearblack` always writes the image back, line by line, in both passes (`GF_Write` in `nearblack_lib.cpp`). In place, that re-encodes our JPEG sources, a second lossy generation. With `-o`, it writes a full copy of every sheet, collar or not: 252–473 MB for a 160 Mpx sheet, and 6 GB uncompressed (137 s) at the largest 2,083 Mpx against our 457 MB peak and a sidecar of under a megabyte (56 s). Using it would also mean the GDAL CLI or Python bindings in the image. Its `-nb` tolerance and `floodfill` algorithm for concave collars weren't needed on any sheet seen. **Amended 2026-11-29:** a third pass clears small fill islands the runs leave on noisy scans (Ingest step 4). The thresholds feed `profile_version` |
 | D47 | Render list selection | **Walk the full ranked candidate list in rank order; no `LIMIT 20` with top-up** (2026-11-25). The PoC kept the top 20, then added whichever remaining sheet filled the largest uncovered area, up to 32. Once the top 20 leave gaps, that adds sheets out of rank order, so a lower-ranked sheet can win pixels in an overlap. The walk keeps strict rank order in every pixel. Measured on catalog bounding boxes (non-CIR, all years, `balanced`) over 10 tiles at z12 and z14 in Warsaw, the PoC area, rural Podlasie, the coast and the western border: both covered the same share of every tile; the render lists differed in 4; selection was faster with the walk in 8 (e.g. Warsaw z12, 353 candidates: 2.5 vs 10.8 ms). The cost is more COG opens on fragmented low-zoom tiles: coast z12 rendered 23 sheets against 13. Bounding boxes cover the sea, so on real footprints coastal and border tiles never fill and both would walk further. The render list keeps the PoC's hard cap of 32 |
 | D48 | Execution history | **An `attempt` table: one row per execution, kept indefinitely** (2026-11-25). Inserted in the claim transaction, closed with outcome and metrics by the worker in the same transaction as the sheet's update, or by the reaper as `died` or `reaped` when the worker can't (tested, including that it never overwrites a closed attempt). Records what D40, the timeouts, the stuck rule, memory sizing and capacity estimates were set from too few samples to know: per-step seconds, download first-byte time, longest pause, resumes and HTTP status, output megapixels and bytes, and the child's peak memory and CPU from `os.wait4`, which reports them even for a SIGKILLed child (measured). ~0.5 GB for the archive, estimated. Rejected: logs only (nothing to query them yet), and per-worker Prometheus endpoints (a changing spot fleet to scrape) |
 | D49 | Re-ingesting a changed sheet | **Never automatic** (2026-11-25). Sync updates an existing row's catalog columns and leaves `status`, `attempts`, `next_attempt_at` and the published output (D42) alone. A file replaced behind its URL shows up only as D45's logged size mismatch at its next download, and is reconverted only by `ortopol reprocess`. Measured: none of the 1,089,558 URLs in the 2026-09-19 archive was missing from the 2026-11-23 sweep, so in two months no URL was replaced. Whether `wlk_pliku_mb` changes under an unchanged URL isn't known: the sweep didn't record it. Rejected: putting the row back to `pending` with `attempts = 0` when `url_do_pobrania` or `wlk_pliku_mb` changes. There's no evidence it happens, and on a `running` sheet it races the worker: the finishing `UPDATE` still matches `claimed_by`, sets `ready` with the old file's output and drops the re-queue, while the `pending` row lets another worker select it and then block on the advisory lock |

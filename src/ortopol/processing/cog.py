@@ -87,9 +87,9 @@ def profile_version(settings: Settings) -> str:
     Stored on every converted sheet; ``ortopol reprocess --stale-profile`` selects
     sheets whose value differs from the current one (D10). Covers the creation
     options (with the zoom as a placeholder, since it varies per sheet), the
-    zoom rule's constants, and the collar thresholds. The GDAL version is left
-    out on purpose: a routine upgrade would otherwise mark the whole archive
-    stale.
+    zoom rule's constants, and the collar and island thresholds. The GDAL
+    version is left out on purpose: a routine upgrade would otherwise mark the
+    whole archive stale.
     """
     template = creation_options(settings, zoom_level=0) | {"ZOOM_LEVEL": "<zoom-1>"}
     del template["OVERVIEW_COUNT"]  # derived from the zoom
@@ -98,6 +98,11 @@ def profile_version(settings: Settings) -> str:
         "overview_min_zoom": OVERVIEW_MIN_ZOOM,
         "zoom": [zoom.LAT_REF, zoom.MAX_ZOOM, zoom.ZOOM_FLOOR],
         "collar": [collar.DARK_MAX, collar.BRIGHT_MIN],
+        "collar_islands": [
+            collar.ISLAND_MAX_PX,
+            collar.ISLAND_NEAR,
+            collar.ISLAND_NEAR_SHARE,
+        ],
     }
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return f"p-{digest[:12]}"
