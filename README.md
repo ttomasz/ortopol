@@ -2,6 +2,8 @@ Polska [ortofotomapa](https://www.geoportal.gov.pl/pl/dane/ortofotomapa-orto/) j
 
 Przydatne jako warstwa podkładowa w mapach internetowych.
 
+Projekt w fazie testów, żeby sprawdzić czy to podejście w ogóle będzie działać.
+
 ## Ustawienia
 
 Ustawienia są odczytywane ze zmiennych środowiskowych z prefiksem `ORTOPOL_` oraz z pliku `.env` w katalogu, z którego uruchamiana jest aplikacja. Zmienne środowiskowe mają pierwszeństwo przed plikiem `.env`, a flagi wiersza poleceń (np. `ortopol serve --port 9000`) przed jednym i drugim.
