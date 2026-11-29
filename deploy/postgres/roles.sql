@@ -6,7 +6,9 @@
 -- Needs shared_preload_libraries = 'pg_stat_statements' (50-ortopol.conf) and a
 -- restart first, or CREATE EXTENSION pg_stat_statements succeeds but the view errors.
 
--- The app: OS user ortopol over the Unix socket (peer auth), no password.
+-- The app: OS user ortopol over the Unix socket (peer auth). Workers on other
+-- machines (cloud/remote_worker.sh) use the same role over an SSH tunnel with a
+-- SCRAM password: sudo -u postgres psql -X -c '\password ortopol'
 -- It owns its database, so `ortopol migrate` creates the tables. Its transactions
 -- are a few statements with no I/O in between, so 1 min idle inside one means a bug;
 -- the server ends the session, which also releases its sheet lock (D39).

@@ -144,13 +144,42 @@ Not done yet, needed before workers connect from other machines (D41):
 | Role | Connects | Can |
 |---|---|---|
 | `postgres` | socket, peer, from the OS user `postgres` | superuser; owns the extensions |
-| `ortopol` | socket, peer, from the OS user `ortopol` | owns the database and every table; runs `ortopol migrate` |
+| `ortopol` | socket, peer, from the OS user `ortopol`; or SSH tunnel to `127.0.0.1:5432`, SCRAM password (remote workers) | owns the database and every table; runs `ortopol migrate` |
 | `ortopol_monitor` | SSH tunnel to `127.0.0.1:5432`, SCRAM password | `SELECT` on `public`, including tables `ortopol` creates later, and `pg_read_all_stats`; at most 3 sessions, 15 s `statement_timeout` |
 
 The monitor's password is in the gitignored `cloud/monitor.env`, for
 `cloud/monitor_workers.sh` and `tools/queue_tui.py`. Its privileges refuse every
 write. `default_transaction_read_only` is a second guard only, since a session can
 turn it off.
+
+`ortopol`'s password is only for workers on other machines, in the gitignored
+`cloud/worker.env`. Services on the VM still use peer auth. Remote workers must
+use this role, not one of their own, because the reaper can only terminate
+sessions of its own role (D39). Set or rotate the password with
+`sudo -u postgres psql -X -c '\password ortopol'`.
+
+### Remote worker over SSH
+
+`cloud/remote_worker.sh [SLOTS]` runs workers on another machine, such as a
+workstation, without opening Postgres to the network. It runs on the host, not
+in the devcontainer, which has no `/dev/fuse`. It:
+
+- mounts the VM's `/srv/ortopol` with sshfs, running the sftp server as `ortopol`
+  through `eouser`'s sudo, so COGs are created as `ortopol`. The worker's
+  `data_dir` is `<mount>/data`. The mount point is mode 555 while nothing is
+  mounted, so a worker started without the mount fails before claiming a sheet
+  rather than publishing to the local disk;
+- tunnels to `127.0.0.1:5432` as `ortopol` with its SCRAM password;
+- refuses to start unless the checkout matches the VM's release and is clean,
+  and if any `ORTOPOL_COG_*` is set (a different `profile_version`);
+- installs its own venv under `~/.cache/ortopol`, not the checkout's `.venv`;
+- stops all the workers when one exits, and unmounts on the way out.
+
+Stopping abandons the jobs in progress, which count as attempts, the same as
+on the VM. If the machine sleeps, the reaper frees its sheets after 10 min.
+Not measured: how sshfs behaves when the link dies mid-publish. The intent is
+that `ServerAliveInterval=15` × 3 ends the connection before the worker's
+60 s watchdog.
 
 ### Query statistics
 
