@@ -75,11 +75,12 @@ def workspace(settings: Settings) -> Iterator[Path]:
             os.close(fd)
 
 
-def sweep_scratch(tmp_dir: Path) -> list[Path]:
+def sweep_scratch(tmp_dir: Path, *, dry_run: bool = False) -> list[Path]:
     """Delete workspaces left by dead workers on this machine; return them.
 
     A directory whose ``flock`` can be taken has no living owner. Live workers'
     directories are locked and skipped, so workers sharing ``tmp_dir`` are safe.
+    ``dry_run`` returns what would go and deletes nothing.
     """
     removed: list[Path] = []
     if not tmp_dir.is_dir():
@@ -96,7 +97,8 @@ def sweep_scratch(tmp_dir: Path) -> list[Path]:
         except BlockingIOError:
             continue
         else:
-            shutil.rmtree(entry, ignore_errors=True)
+            if not dry_run:
+                shutil.rmtree(entry, ignore_errors=True)
             removed.append(entry)
         finally:
             os.close(fd)

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import uvicorn
 
-from ortopol import __version__
+from ortopol import __version__, housekeeping
 from ortopol.config import get_settings
 from ortopol.db import connect
 from ortopol.db.locks import NAMESPACE, LockKey
@@ -97,8 +97,34 @@ def reap(args: argparse.Namespace) -> int:
 
 
 def gc(args: argparse.Namespace) -> int:
-    """Delete superseded outputs and orphaned scratch files."""
-    raise NotImplementedError
+    """Delete replaced and orphaned COGs and dead workers' scratch; run daily.
+
+    Silent when there is nothing to do. ``--dry-run`` prints what would go.
+    Exits 1 when the brake stopped it or a file couldn't be deleted.
+    """
+    _configure_logging()
+    settings = get_settings()
+    with connect(settings, application_name="ortopol-gc") as conn:
+        got = conn.execute(
+            "SELECT pg_try_advisory_lock(%s, %s)", (NAMESPACE, LockKey.GC)
+        ).fetchone()[0]
+        if not got:
+            log.warning("another gc is still running; skipping this run")
+            return 0
+        report = housekeeping.run(
+            conn, settings, dry_run=args.dry_run, force=args.force
+        )
+    if args.dry_run:
+        p = report.plan
+        for rel, size in p.delete:
+            print(f"would delete {rel} ({size} bytes)")
+        for path in report.scratch:
+            print(f"would delete scratch {path}")
+        print(
+            f"{len(p.delete)} files, {p.bytes / 1e9:.1f} GB, of {p.cogs_on_disk}"
+            f" COGs on disk; {len(report.scratch)} scratch directories"
+        )
+    return 1 if report.braked or report.failed else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -158,7 +184,14 @@ def build_parser() -> argparse.ArgumentParser:
     reap_parser.set_defaults(func=reap)
 
     gc_parser = subparsers.add_parser("gc", help=gc.__doc__)
-    gc_parser.add_argument("--dry-run", action="store_true")
+    gc_parser.add_argument(
+        "--dry-run", action="store_true", help="list what would be deleted only"
+    )
+    gc_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="delete even when it is more than a quarter of the COGs on disk",
+    )
     gc_parser.set_defaults(func=gc)
 
     return parser

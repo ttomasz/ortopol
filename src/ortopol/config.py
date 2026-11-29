@@ -1,3 +1,4 @@
+from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,6 +26,9 @@ class Settings(BaseSettings):
     tmp_dir: Path = Path("./tmp")
     min_free_bytes: int = 15 * 1024**3
     min_free_data_bytes: int = 20 * 1024**3
+    # ``ortopol gc`` deletes a replaced COG only once it was replaced this long
+    # ago, so requests that read its path just before finish on it.
+    gc_grace: timedelta = timedelta(days=1)
 
     # COG encoding. These feed ``profile_version``, so changing one invalidates
     # every sheet converted with the previous value (decisions D7-D10).

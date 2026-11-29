@@ -34,7 +34,7 @@ roles, plus three scheduled commands:
 | `worker` | `ortopol worker` | one process per conversion slot | Each process converts one sheet at a time; CPU parallelism comes from running more processes |
 | catalog sync | `ortopol sync`, from a systemd timer | weekly (D14) | WFS sync |
 | reaper | `ortopol reap`, from a systemd timer | every minute | Terminates hung workers' sessions, removes dead workers' rows (D39) |
-| housekeeping | `ortopol gc`, from a systemd timer | daily | Retention, replaced COGs. Scratch left by dead workers is swept by the next worker start on that machine |
+| housekeeping | `ortopol gc`, from a systemd timer | daily | Deletes replaced and orphaned COGs, and scratch left by dead workers on its machine, which each worker start also sweeps |
 
 There's no job library (D19). The database is the queue: workers claim sheets from
 `sheet` directly. The same worker runs as one or two processes on the API's VM in
@@ -72,6 +72,7 @@ src/ortopol/
 │   └── sync.py             # upsert catalog from parsed pages, advance watermark
 ├── worker.py               # parent: claim → run child → publish loop, heartbeat (D39)
 ├── reaper.py               # terminate hung sessions, delete dead workers' rows (D39)
+├── housekeeping.py         # gc: replaced and orphaned COGs, stale .partial files, scratch
 ├── processing/
 │   ├── run.py              # child entry point: download → convert → footprint, JSON progress on stdout
 │   ├── download.py         # streaming httpx2 → tmp_dir, Range resume, no HEAD
@@ -367,8 +368,8 @@ A failed conversion re-downloads on retry — 2 minutes against a 16-minute job.
    parent's single `UPDATE` sets `status = 'ready'` and swaps in all five
    published-output columns (D42). Until that commit the file is unreferenced, so
    a job that dies in between leaves an orphan for GC, never a broken row. The
-   previous COG, if any, is left for GC (D3), which deletes files no row
-   references once they're older than a grace period.
+   previous COG, if any, is left for GC, which deletes files no row
+   references a day after they were replaced ([Housekeeping](#4-housekeeping-ortopol-gc-cron)).
 
 Steps 2–7's file work runs in a child process ([Child process](#child-process)),
 so that a multi-GB copy across volumes never blocks the parent's loop. Every
@@ -848,11 +849,35 @@ This departs from [`titiler_notes.md`](titiler_notes.md) in two places:
   (`ortopol reap`, every minute, not part of `gc`) terminates hung sessions and
   removes rows for dead workers ([Child process](#child-process)). Delivery
   is at-least-once, which is why every ingest step must be idempotent.
-- Disk watermark alerting.
-- **Replaced COGs:** delete files under `data_dir` that no `sheet.local_path` references
-  and that are older than a grace period, a day say. A replaced COG stays put until
-  then, so requests in flight and any API process holding it open finish on it.
-- Retention (D3).
+- **Retention: keep everything** (D3). `gc` deletes only files no sheet points to.
+- **What it deletes** (`housekeeping.py`), under `data_dir/cog`:
+  - *replaced COGs*, left by reprocessing (D42);
+  - *orphans*, from a job that published its file and died before the finishing
+    `UPDATE`, or finished after losing its claim;
+  - `*.partial` files of a copy between volumes that was killed, older than the
+    grace period (a live copy keeps its mtime recent);
+  - and, in this machine's `tmp_dir`, dead workers' scratch (the same flock sweep
+    a worker start runs).
+- **When a COG may go.** Its name carries its sheet and attempt ids
+  (`storage.output_path`), so no extra state is kept. All of these must hold:
+  - its sheet and attempt exist and belong together. Otherwise the database
+    isn't the one these files belong to, and the file is logged and kept;
+  - the sheet's `local_path` isn't this file;
+  - the attempt is closed: an open one may be between publishing and the
+    `UPDATE`;
+  - both the file's mtime and the sheet's `processed_at` are older than
+    `gc_grace` (1 day). mtime is when the file was published, not when it was
+    replaced; `processed_at` is when the sheet's current file replaced the
+    previous one. So a COG served for months and replaced a minute ago stays a
+    day, and requests that read its path finish on it.
+
+  A closed attempt can't become the published one, since the finishing
+  `UPDATE` needs the claim that closing it ended (D39).
+- **Brake.** A run that would delete more than a quarter of the COGs on disk
+  (and more than 50) deletes nothing and exits 1, so a wrong
+  `ORTOPOL_DATABASE_URL` or `data_dir` can't wipe the tree. `--force` overrides
+  it, `--dry-run` lists what would go.
+- **No disk alerting** in `gc` (2026-11-29): daily is too coarse for it.
 
 ## Public API
 
@@ -984,6 +1009,7 @@ All verified against the live service on 2026-09-19. The full index is archived 
 | D36 | Attribution and licence | Orthophotos are public data: no attribution required, free for OSM use, so OSM editors are a target audience. TileJSON carries `Ortofotomapa: GUGiK` as a courtesy |
 | D24 | CIR (infrared) sheets | **Excluded, filtered out in the WFS request itself** (`fes:PropertyIsNotEqualTo` on `kolor`, decided 2026-11-23), so CIR rows never reach `sheet`. Measured on the 2025 layer: 88,648 features, 50,506 not CIR. Saves 8.28 TB and 270 CPU-days. Bringing CIR back later means a full sweep without the filter |
 | D11 | Retry/poison policy | **Two kinds of failure.** Transient (network errors, timeouts, HTTP 5xx, a short download, a stuck or crashed child): back to `pending` with `next_attempt_at` **10 min after the first failure and 1 h after the second** (2026-11-24), `failed` after 3 attempts. **Not the sheet's fault, so the attempt isn't counted:** a shutdown signal (spot notice, deploy, `systemctl stop`), and HTTP 429, which GUGiK hasn't been seen to send. On a 429 the sheet goes back with `next_attempt_at` from `Retry-After` (60 s if absent), and that worker pauses its own downloads for as long ([Worker lifecycle](#worker-lifecycle)). Permanent (HTTP 404/410, a file that isn't a TIFF, a CRS PROJ can't resolve, an output that fails `validate_cog`): `failed` at once, without spending retries. The claim query skips rows whose `next_attempt_at` is in the future. **A worker that died mid-job counts as a transient failure of its sheet:** the claim that finds the orphan applies the same transition instead of claiming it ([Claiming](#claiming), 2026-11-26). **Nothing retries `failed` automatically:** `ortopol reprocess --failed` puts them back to `pending` with `attempts = 0` (2026-11-24) |
+| D3 | Retention | **Keep everything** (2026-11-29). `ortopol gc` deletes only files no sheet references: replaced COGs a day after replacement, orphans, and dead workers' scratch ([Housekeeping](#4-housekeeping-ortopol-gc-cron)). Rejected for now: dropping superseded years, and a TTL after last access |
 | D42 | Reprocessing keeps serving | **`status` is work left to do; the published COG is separate columns** (`local_path`, `output_bytes`, `geom_footprint`, `profile_version`, `processed_at`, all set or all NULL). Tiles select on `processed_at IS NOT NULL`. The finishing `UPDATE` swaps all five; reprocessing never clears them. Otherwise a re-ingest from sync, or `ortopol reprocess` after a profile change, would blank every affected sheet until reconverted: days of holes across 100k sheets. Replaced files go to GC after a grace period |
 | D43 | Finding new sheets | **Watermark on `dt_pzgik`, asked as `>= watermark`; reconcile every layer with `RESULTTYPE=hits`; full-sweep a layer when GUGiK has more than `sheet` does.** `akt_data` can't be the watermark: registration comes a median of 320 days after acquisition (p99 7.9 years), and 885 sheets from the 1950s–2000s were registered in the last two years, so they'd never be seen. Measured 2026-11-23: a full `SORTBY` sweep of all 50 layers returned 1,365,720 distinct features, exactly the sum of `hits`, with 0 layers off and `hits` unchanged before and after each layer's sweep; the CIR-filtered `hits` on 2025 (50,506) matched the sweep's non-CIR count exactly. Between the 2026-09-19 archive and now, the 34 layers the archive held completely gained 649 features, every one dated after the archive's watermark: none backdated, none removed, no `dt_pzgik` changed. Up to 107 sheets share one registration date, hence `>=`. A full sweep took 2.1 h |
 | D44 | Sheets GUGiK withdraws | **Keep serving; don't look for them.** No evidence it happens (none of 129,529 features in completely archived layers went missing in two months), so sync never deletes or hides rows, and reconciliation acts only when GUGiK has *more* rows than `sheet` |
@@ -1006,7 +1032,6 @@ All verified against the live service on 2026-09-19. The full index is archived 
 |---|---|---|---|
 | D1 | **Imagery scope** — which sheets actually become COGs | Bbox/voivodeship · newest coverage only · on-demand + retention | **End goal: the whole country, all years** (2026-11-24). An MVP deployment may convert only the newest sheets first. Then the claim query needs a scope filter, so out-of-scope sheets stay `pending` and wait, rather than being marked `skipped`, which would have to be undone. Current national RGB coverage is ~65k sheets (≥0.25 m, newest) |
 | D2 | Disk budget, and output vs temp volume layout | — | Separate volumes; temp needs up to 12.5 GB per concurrent job (measured 2026-11-26) |
-| D3 | Retention | Keep everything · drop superseded years · TTL after last access | — |
 | D4 | Catalog/serving schema | Custom PostGIS · pgstac + titiler-pgstac | Custom — your metadata doesn't map cleanly onto STAC |
 
 D5 settled the *catalog* scope, which is cheap: the whole index is 147 MB gzipped.

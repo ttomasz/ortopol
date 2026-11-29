@@ -48,6 +48,14 @@ Enable a timer with `systemctl enable --now ortopol-<name>.timer`. Start workers
 only together with `ortopol-reap.timer`: the reaper is what frees the sheets of a
 worker that hangs or dies (D39).
 
+Before enabling `ortopol-gc.timer`, see what it would delete:
+
+```sh
+sudo systemd-run --pipe --wait --quiet -p User=ortopol \
+  -p EnvironmentFile=/etc/ortopol/ortopol.env -p WorkingDirectory=/var/lib/ortopol \
+  /opt/ortopol/current/.venv/bin/ortopol gc --dry-run
+```
+
 All of them run as the `ortopol` user, with settings from `/etc/ortopol/ortopol.env`
 and a systemd sandbox. The filesystem is read-only except `ORTOPOL_DATA_DIR` and
 `ORTOPOL_TMP_DIR`, for the units that write there. Logs go to journald:
